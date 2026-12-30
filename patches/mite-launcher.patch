@@ -271,9 +271,77 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/tauri-release.conf
        "windows": {
          "installMode": "quiet"
        }
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/tauri.conf.json b/apps/app/tauri.conf.json
+--- a/apps/app/tauri.conf.json	2026-12-30 21:29:27.216892298 +0800
++++ b/apps/app/tauri.conf.json	2026-12-30 22:08:41.123111351 +0800
+@@ -71,9 +71,9 @@
+       }
+     ]
+   },
+-  "productName": "Axolotl Launcher",
++  "productName": "MITE Break Launcher",
+   "version": "../app-frontend/package.json",
+-  "mainBinaryName": "Axolotl Launcher",
++  "mainBinaryName": "MITE-Break-Launcher",
+   "identifier": "red.ghs.axolotl",
+   "plugins": {
+     "deep-link": {
+@@ -93,7 +93,7 @@
+         "fullscreen": false,
+         "height": 800,
+         "resizable": true,
+-        "title": "Axolotl Launcher",
++        "title": "MITE Break Launcher",
+         "label": "main",
+         "width": 1280,
+         "minHeight": 700,
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/index.html b/apps/app-frontend/index.html
+--- a/apps/app-frontend/index.html	2026-12-30 21:29:25.947428824 +0800
++++ b/apps/app-frontend/index.html	2026-12-30 22:08:41.124640632 +0800
+@@ -8,7 +8,7 @@
+         <meta charset="UTF-8" />
+         <link rel="icon" type="image/png" href="/src/assets/axolotl.png" />
+         <meta name="viewport" content="width=device-width, initial-scale=1" />
+-        <title>Axolotl Launcher</title>
++        <title>MITE Break Launcher</title>
+ 
+         <link rel="stylesheet" href="/src/assets/stylesheets/global.scss" />
+     </head>
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/App.vue b/apps/app-frontend/src/App.vue
 --- a/apps/app-frontend/src/App.vue	2026-12-30 21:29:26.087079373 +0800
-+++ b/apps/app-frontend/src/App.vue	2026-12-30 21:16:34.644250414 +0800
++++ b/apps/app-frontend/src/App.vue	2026-12-30 22:08:41.127590241 +0800
+@@ -1174,7 +1174,7 @@
+     },
+     closeLauncherTitle: {
+         id: 'app.close-launcher.title',
+-        defaultMessage: 'Choose how to close Axolotl Launcher',
++        defaultMessage: 'Choose how to close MITE Break Launcher',
+     },
+     closeLauncherDirect: {
+         id: 'app.close-launcher.direct',
+@@ -2724,11 +2724,11 @@
+     },
+     meteredBody: {
+         id: 'app.update-popup.body.metered',
+-        defaultMessage: `Axolotl Launcher v{version} is available now! Since you're on a metered network, we didn't automatically download it.`,
++        defaultMessage: `MITE Break Launcher v{version} is available now! Since you're on a metered network, we didn't automatically download it.`,
+     },
+     manualBody: {
+         id: 'app.update-popup.body.manual',
+-        defaultMessage: `Axolotl Launcher v{version} is available. This copy can't update itself, so download the new version from the website or update it with your package manager.`,
++        defaultMessage: `MITE Break Launcher v{version} is available. This copy can't update itself, so download the new version from the website or update it with your package manager.`,
+     },
+     downloadPage: {
+         id: 'app.update-popup.download-page',
+@@ -2736,7 +2736,7 @@
+     },
+     downloadedBody: {
+         id: 'app.update-popup.body.download-complete',
+-        defaultMessage: `Axolotl Launcher v{version} has finished downloading. Reload to update now, or automatically when you close Axolotl Launcher.`,
++        defaultMessage: `MITE Break Launcher v{version} has finished downloading. Reload to update now, or automatically when you close MITE Break Launcher.`,
+     },
+     reload: {
+         id: 'app.update-popup.reload',
 @@ -3280,6 +3280,13 @@
                      <LabNavIcon />
                  </NavButton>
@@ -387,7 +455,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/compo
                      @click="showYggdrasilAccountModal()"
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/components/ui/settings/AboutSettings.vue b/apps/app-frontend/src/components/ui/settings/AboutSettings.vue
 --- a/apps/app-frontend/src/components/ui/settings/AboutSettings.vue	2026-12-30 21:29:26.541262129 +0800
-+++ b/apps/app-frontend/src/components/ui/settings/AboutSettings.vue	2026-12-30 21:02:24.012007318 +0800
++++ b/apps/app-frontend/src/components/ui/settings/AboutSettings.vue	2026-12-30 22:08:41.133010493 +0800
 @@ -28,7 +28,6 @@
      shallowRef,
  } from 'vue'
@@ -396,6 +464,21 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/compo
  import QqIcon from '@/assets/external/qq.svg?component'
  import EasterEggContributorsModal from '@/components/ui/easteregg/EasterEggContributorsModal.vue'
  import EasterEggGameModal from '@/components/ui/easteregg/EasterEggGameModal.vue'
+@@ -277,12 +276,12 @@
+     attribution: {
+         id: 'app.settings.about.attribution',
+         defaultMessage:
+-            'Axolotl Launcher is a modified version of the open-source Modrinth codebase.',
++            'MITE Break Launcher is a modified version of Axolotl Launcher, itself a modified version of the open-source Modrinth codebase.',
+     },
+     notAffiliated: {
+         id: 'app.settings.about.not-affiliated',
+         defaultMessage:
+-            'Modrinth is a trademark of Rinth, Inc. Axolotl Launcher is not affiliated with or endorsed by Rinth, Inc.',
++            'Modrinth is a trademark of Rinth, Inc. MITE Break Launcher is not affiliated with or endorsed by Rinth, Inc.',
+     },
+     originalSource: {
+         id: 'app.settings.about.original-source',
 @@ -494,28 +493,6 @@
                          </span>
                      </span>
@@ -439,7 +522,16 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/compo
                  const payload = (await response.json()) as { version?: string }
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/config.ts b/apps/app-frontend/src/config.ts
 --- a/apps/app-frontend/src/config.ts	2026-12-30 21:29:26.628608722 +0800
-+++ b/apps/app-frontend/src/config.ts	2026-12-30 21:02:07.623987867 +0800
++++ b/apps/app-frontend/src/config.ts	2026-12-30 22:08:41.124937437 +0800
+@@ -5,7 +5,7 @@
+ const trimTrailingSlash = (url: string) => url.replace(/\/$/, '')
+ 
+ export const AxolotlBrandConfig = Object.freeze({
+-    productName: 'Axolotl Launcher',
++    productName: 'MITE Break Launcher',
+     shortProductName: 'Axolotl',
+     website: 'https://www.axlmc.org/',
+     repositoryUrl: 'https://github.com/Mystic-Stars/Axolotl',
 @@ -13,7 +13,7 @@
      discordInviteUrl: 'https://discord.gg/jKRY6tgcgy',
      qqGroupNumber: '830619067',
