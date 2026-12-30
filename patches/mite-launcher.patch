@@ -1,0 +1,619 @@
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/capabilities/plugins.json b/apps/app/capabilities/plugins.json
+--- a/apps/app/capabilities/plugins.json	2026-12-30 21:29:27.053161627 +0800
++++ b/apps/app/capabilities/plugins.json	2026-12-30 21:02:15.723114697 +0800
+@@ -63,7 +63,7 @@
+           "url": "https://api.purpurmc.org/*"
+         },
+         {
+-          "url": "https://update.axlmc.org/*"
++          "url": "https://update.invalid/*"
+         },
+         {
+           "url": "http://localhost:8000/*"
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/src/main.rs b/apps/app/src/main.rs
+--- a/apps/app/src/main.rs	2026-12-30 21:29:27.169262139 +0800
++++ b/apps/app/src/main.rs	2026-12-30 21:16:34.636438063 +0800
+@@ -34,6 +34,7 @@
+ mod executable_install;
+ mod exit_barrier;
+ mod lightweight_mode;
++mod mite_server;
+ mod mod_translation;
+ mod portable;
+ #[cfg(windows)]
+@@ -1169,6 +1170,12 @@
+         .manage(UpdateMethod::detect())
+         .invoke_handler(tauri::generate_handler![
+             initialize_state,
++            mite_server::mite_server_start,
++            mite_server::mite_server_stop,
++            mite_server::mite_server_command,
++            mite_server::mite_server_status,
++            mite_server::mite_server_log,
++            mite_server::mite_client_launch,
+             get_update_channel,
+             set_update_channel,
+             get_update_preferences,
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/src/mite_server.rs b/apps/app/src/mite_server.rs
+--- a/apps/app/src/mite_server.rs	1970-01-01 08:00:00.000000000 +0800
++++ b/apps/app/src/mite_server.rs	2026-12-30 21:16:34.559250413 +0800
+@@ -0,0 +1,148 @@
++// SPDX-License-Identifier: GPL-3.0-only
++//! MITE dedicated-server + client control. Stop is graceful via stdin
++//! "stop"; never force-kills Java. Status is "running" only while the
++//! process is alive AND the log has shown Listening on port 25568.
++use sha2::{Digest, Sha256};
++use std::io::{BufRead, BufReader, Read, Write};
++use std::process::{Child, ChildStdin, Command, Stdio};
++use std::sync::Mutex;
++
++struct ServerState { child: Child, stdin: ChildStdin, listening: bool }
++static SERVER: Mutex<Option<ServerState>> = Mutex::new(None);
++static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
++
++fn push_log(line: String) {
++    let mut log = LOG.lock().unwrap();
++    if line.contains("Listening on port 25568") {
++        if let Some(s) = SERVER.lock().unwrap().as_mut() { s.listening = true; }
++    }
++    log.push(line);
++    if log.len() > 2000 { log.drain(0..500); }
++}
++fn drain<R: Read + Send + 'static>(reader: R) {
++    std::thread::spawn(move || {
++        for line in BufReader::new(reader).lines() {
++            match line { Ok(l) => push_log(l), Err(_) => break }
++        }
++    });
++}
++fn sha256_file(p: &std::path::Path) -> Result<String, String> {
++    let mut f = std::fs::File::open(p).map_err(|e| e.to_string())?;
++    let mut h = Sha256::new(); let mut buf = [0u8; 8192];
++    loop { let n = f.read(&mut buf).map_err(|e| e.to_string())?; if n == 0 { break; } h.update(&buf[..n]); }
++    Ok(format!("{:x}", h.finalize()))
++}
++fn verify_jars(root: &std::path::Path) -> Result<(), String> {
++    let cases = [
++        ("phase4_qt_20261129/overlay-cmd-phase4-qt.jar", 177_000u64,
++         "2d07aa953468ad314d1e3a0aa606a8a9de3dc77e717dfae06461eb7c9301b085"),
++        ("phase4_qt_20261129/runtime-cmd-phase4-qt.jar", 185_829u64,
++         "70c12fcd9023004a87b7f598f047b881709c3c672fca415ad58a527927f67f30"),
++    ];
++    for (rel, size, hash) in cases {
++        let p = root.join(rel);
++        let len = std::fs::metadata(&p).map_err(|e| e.to_string())?.len();
++        if len != size { return Err(format!("{rel} size {len} != {size}")); }
++        let got = sha256_file(&p)?;
++        if got != hash { return Err(format!("{rel} sha256 {got} != {hash}")); }
++    }
++    Ok(())
++}
++
++#[tauri::command]
++pub fn mite_server_start(root: String) -> Result<String, String> {
++    let root = std::path::PathBuf::from(&root);
++    verify_jars(&root)?;
++    let mut guard = SERVER.lock().unwrap();
++    if guard.is_some() { return Err("server already running".into()); }
++    LOG.lock().unwrap().clear();
++    let java = root.join("../server/bin/jre/bin/java.exe");
++    let core = root.join("../server/bin/core/1.6.4-MITE.jar");
++    let cp = format!("{};{};{};{}",
++        root.join("phase4_qt_20261129/overlay-cmd-phase4-qt.jar").display(),
++        root.join("phase4_qt_20261129/runtime-cmd-phase4-qt.jar").display(),
++        root.join("../server/bin/lib/*").display(), core.display());
++    let mut child = Command::new(java)
++        .args(["-Xms256M", "-Xmx2G", "-Dfile.encoding=UTF-8"])
++        .arg(format!("-Dmite.core={}", core.display()))
++        .args(["-cp", &cp, "net.minecraft.MiteDedicatedMain", "--root"])
++        .arg(&root).current_dir(&root)
++        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
++        .spawn().map_err(|e| e.to_string())?;
++    let stdin = child.stdin.take().ok_or("no stdin")?;
++    if let Some(out) = child.stdout.take() { drain(out); }
++    if let Some(err) = child.stderr.take() { drain(err); }
++    *guard = Some(ServerState { child, stdin, listening: false });
++    Ok("starting".into())
++}
++
++#[tauri::command]
++pub fn mite_server_command(command: String) -> Result<(), String> {
++    let mut guard = SERVER.lock().unwrap();
++    let s = guard.as_mut().ok_or("server not running")?;
++    writeln!(s.stdin, "{command}").map_err(|e| e.to_string())?;
++    s.stdin.flush().map_err(|e| e.to_string())
++}
++#[tauri::command]
++pub fn mite_server_stop() -> Result<(), String> { mite_server_command("stop".into()) }
++#[tauri::command]
++pub fn mite_server_status() -> String {
++    let mut guard = SERVER.lock().unwrap();
++    match guard.as_mut() {
++        None => "stopped".into(),
++        Some(s) => match s.child.try_wait() {
++            Ok(Some(_)) => { *guard = None; "stopped".into() }
++            _ if s.listening => "running".into(),
++            _ => "starting".into(),
++        },
++    }
++}
++#[tauri::command]
++pub fn mite_server_log() -> Vec<String> { LOG.lock().unwrap().clone() }
++
++/// Launch official or companion client from the existing .minecraft tree.
++/// Official jar is only read/executed, never overwritten.
++#[tauri::command]
++pub fn mite_client_launch(minecraft_dir: String, version: String, username: String, java: String)
++    -> Result<String, String> {
++    if version != "1.6.4-MITE" && version != "1.6.4-MITE-creative-gate-v2-f3cn" {
++        return Err(format!("unknown version {version}"));
++    }
++    let mc = std::path::PathBuf::from(&minecraft_dir);
++    let version_jar = mc.join(format!("versions/{version}/{version}.jar"));
++    if !version_jar.exists() { return Err(format!("missing {}", version_jar.display())); }
++    // Libraries from the version JSON (windows-applicable entries).
++    let libs = [
++        "it/unimi/dsi/fastutil/7.1.0/fastutil-7.1.0.jar",
++        "net/sf/jopt-simple/jopt-simple/4.5/jopt-simple-4.5.jar",
++        "com/paulscode/codecjorbis/20101023/codecjorbis-20101023.jar",
++        "com/paulscode/codecwav/20101023/codecwav-20101023.jar",
++        "com/paulscode/libraryjavasound/20101123/libraryjavasound-20101123.jar",
++        "com/paulscode/librarylwjglopenal/20100824/librarylwjglopenal-20100824.jar",
++        "com/paulscode/soundsystem/20120107/soundsystem-20120107.jar",
++        "argo/argo/2.25_fixed/argo-2.25_fixed.jar",
++        "org/bouncycastle/bcprov-jdk15on/1.47/bcprov-jdk15on-1.47.jar",
++        "com/google/guava/guava/14.0/guava-14.0.jar",
++        "org/apache/commons/commons-lang3/3.1/commons-lang3-3.1.jar",
++        "commons-io/commons-io/2.4/commons-io-2.4.jar",
++        "net/java/jinput/jinput/2.0.5/jinput-2.0.5.jar",
++        "net/java/jutils/jutils/1.0.0/jutils-1.0.0.jar",
++        "com/google/code/gson/gson/2.2.2/gson-2.2.2.jar",
++        "org/lwjgl/lwjgl/lwjgl/2.9.0/lwjgl-2.9.0.jar",
++        "org/lwjgl/lwjgl/lwjgl_util/2.9.0/lwjgl_util-2.9.0.jar",
++    ];
++    let mut cp: Vec<String> = libs.iter()
++        .map(|l| mc.join("libraries").join(l).display().to_string()).collect();
++    cp.push(version_jar.display().to_string());
++    let natives = mc.join(format!("versions/{version}/{version}-natives"));
++    let user = if username.trim().is_empty() { "Player".to_string() } else { username };
++    Command::new(&java)
++        .arg(format!("-Djava.library.path={}", natives.display()))
++        .args(["-cp", &cp.join(";"), "net.minecraft.client.main.Main",
++               "--username", &user, "--session", "-", "--version", &version,
++               "--gameDir"]).arg(&mc)
++        .args(["--assetsDir"]).arg(mc.join("assets"))
++        .args(["--accessToken", "0", "--uuid", "00000000-0000-3000-8000-000000000000"])
++        .current_dir(&mc).spawn().map_err(|e| e.to_string())?;
++    Ok(format!("launched {version}"))
++}
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/src/updater_impl.rs b/apps/app/src/updater_impl.rs
+--- a/apps/app/src/updater_impl.rs	2026-12-30 21:29:27.214262140 +0800
++++ b/apps/app/src/updater_impl.rs	2026-12-30 21:16:34.639350925 +0800
+@@ -27,11 +27,11 @@
+ use tokio::time::Instant;
+ use url::Url;
+ 
+-const UPDATE_SERVER_LATEST_URL: &str = "https://update.axlmc.org/latest";
+-const UPDATE_SERVER_API: &str = "https://update.axlmc.org/api/versions";
+-const UPDATE_ARTIFACT_BASE: &str = "https://dist.axlmc.org/";
++const UPDATE_SERVER_LATEST_URL: &str = "https://update.invalid/latest";
++const UPDATE_SERVER_API: &str = "https://update.invalid/api/versions";
++const UPDATE_ARTIFACT_BASE: &str = "https://dist.invalid/";
+ const GITHUB_RELEASE_BASE: &str =
+-    "https://github.com/Axolotl-Launcher/Axolotl/releases/download/";
++    "https://update.invalid/releases/download/";
+ const UPDATE_NODE_DNS: &str = "saas.sin.fan";
+ const UPDATE_NODE_PROBE_TIMEOUT: Duration = Duration::from_secs(8);
+ const UPDATE_NODE_PROBE_BYTES: u64 = 4 * 1024 * 1024;
+@@ -2172,9 +2172,9 @@
+     fn metadata_endpoints_stay_on_update_server() {
+         assert_eq!(
+             update_endpoint().unwrap().as_str(),
+-            "https://update.axlmc.org/latest"
++            "https://update.invalid/latest"
+         );
+-        assert_eq!(UPDATE_SERVER_API, "https://update.axlmc.org/api/versions");
++        assert_eq!(UPDATE_SERVER_API, "https://update.invalid/api/versions");
+     }
+ 
+     #[test]
+@@ -2184,7 +2184,7 @@
+             "/dist/1.10.0/Axolotl_x64-setup.nsis.zip",
+         ] {
+             let url = update_artifact_url(path).unwrap();
+-            assert_eq!(url.host_str(), Some("dist.axlmc.org"));
++            assert_eq!(url.host_str(), Some("dist.invalid"));
+             assert_eq!(url.scheme(), "https");
+             assert_eq!(
+                 url.path().trim_start_matches('/'),
+@@ -2201,13 +2201,13 @@
+         .unwrap();
+         assert_eq!(
+             github_release_artifact_url(&url).unwrap().as_str(),
+-            "https://github.com/Axolotl-Launcher/Axolotl/releases/download/v1.11.2-beta.3/Axolotl%20Launcher.nsis.zip",
++            "https://update.invalid/releases/download/v1.11.2-beta.3/Axolotl%20Launcher.nsis.zip",
+         );
+         for value in [
+             "https://example.test/dist/1.11.2/file.zip",
+-            "https://dist.axlmc.org/dist/1.11.2/extra/file.zip",
+-            "https://dist.axlmc.org/dist/unversioned/file.zip",
+-            "https://dist.axlmc.org/dist/1.11.2/file.zip?key=value",
++            "https://dist.invalid/dist/1.11.2/extra/file.zip",
++            "https://dist.invalid/dist/unversioned/file.zip",
++            "https://dist.invalid/dist/1.11.2/file.zip?key=value",
+         ] {
+             assert!(
+                 github_release_artifact_url(&url::Url::parse(value).unwrap())
+@@ -2219,12 +2219,12 @@
+     #[test]
+     fn manifest_paths_keep_their_encoding_on_distribution() {
+         let manifest_url = url::Url::parse(
+-            "https://update.axlmc.org/dist/1.10.0/Axolotl%20Launcher%25.zip",
++            "https://update.invalid/dist/1.10.0/Axolotl%20Launcher%25.zip",
+         )
+         .unwrap();
+         assert_eq!(
+             update_artifact_url(manifest_url.path()).unwrap().as_str(),
+-            "https://dist.axlmc.org/dist/1.10.0/Axolotl%20Launcher%25.zip"
++            "https://dist.invalid/dist/1.10.0/Axolotl%20Launcher%25.zip"
+         );
+     }
+ 
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/tauri-release.conf.json b/apps/app/tauri-release.conf.json
+--- a/apps/app/tauri-release.conf.json	2026-12-30 21:29:27.216343392 +0800
++++ b/apps/app/tauri-release.conf.json	2026-12-30 21:02:07.624400037 +0800
+@@ -13,7 +13,7 @@
+   "plugins": {
+     "updater": {
+       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNGNEE1MkMxOTI0MDA4NzYKUldSMkNFQ1N3VkpLUC9kcEtlZFRWak5FRXJsWUw3YllxWGh6bkg3ZEh3K1ZQa1VNZHl6Y0IvQysK",
+-      "endpoints": ["https://update.axlmc.org/latest"],
++      "endpoints": ["https://update.invalid/latest"],
+       "windows": {
+         "installMode": "quiet"
+       }
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/App.vue b/apps/app-frontend/src/App.vue
+--- a/apps/app-frontend/src/App.vue	2026-12-30 21:29:26.087079373 +0800
++++ b/apps/app-frontend/src/App.vue	2026-12-30 21:16:34.644250414 +0800
+@@ -3280,6 +3280,13 @@
+                     <LabNavIcon />
+                 </NavButton>
+                 <NavButton
++                    v-tooltip.right="'MITE专用服'"
++                    to="/mite"
++                    :is-primary="(r) => r.path.startsWith('/mite')"
++                >
++                    <span class="text-base font-semibold">M</span>
++                </NavButton>
++                <NavButton
+                     v-for="page in themePackPages"
+                     :key="`${page.packId}:${page.pageId}`"
+                     v-tooltip.right="page.title"
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/assets/stylesheets/global.scss b/apps/app-frontend/src/assets/stylesheets/global.scss
+--- a/apps/app-frontend/src/assets/stylesheets/global.scss	2026-12-30 21:29:26.413836245 +0800
++++ b/apps/app-frontend/src/assets/stylesheets/global.scss	2026-12-30 21:02:56.788238002 +0800
+@@ -790,3 +790,5 @@
+         opacity: 0;
+     }
+ }
++
++@import "./panelui-theme.scss";
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss b/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss
+--- a/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss	1970-01-01 08:00:00.000000000 +0800
++++ b/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss	2026-12-30 21:16:40.640250505 +0800
+@@ -0,0 +1,42 @@
++/* PanelUI appearance (RVC-Cloud-UI cpp-ui PanelUI theme.h, night glass).
++   Route A: replicate PanelUI look in the existing Vue frontend.
++   Function code unchanged; only design tokens / surfaces. */
++:root, .dark-mode, .dark {
++  --surface-1: #0c0e12;
++  --surface-1-5: #10131a;
++  --surface-2: rgba(18, 20, 25, 0.72);
++  --surface-2-5: rgba(22, 25, 32, 0.78);
++  --surface-3: rgba(30, 34, 43, 0.82);
++  --surface-4: rgba(42, 47, 58, 0.88);
++  --surface-5: rgba(58, 65, 78, 0.92);
++  --color-text-primary: #eef1f6;
++  --color-text-default: #a2aab5;
++  --color-text-tertiary: #6f7783;
++  --color-brand: #dfe5ee;
++  --color-brand-highlight: #eef1f6;
++  --color-brand-shadow: rgba(223, 229, 238, 0.35);
++  --font-standard: "LXGW WenKai", "Microsoft YaHei UI", sans-serif;
++}
++body { font-family: var(--font-standard); }
++@font-face {
++  font-family: "PanelUI";
++  src: url("../font/panelui.ttf") format("truetype");
++  font-display: swap;
++}
++:root, .dark-mode, .dark { --font-standard: "PanelUI", "LXGW WenKai", "Microsoft YaHei UI", sans-serif; }
++/* PanelUI glass panels: translucent gradient, hairline border, blur, large radius */
++.bg-surface-2, .bg-surface-3, .bg-surface-4 {
++  background-image: linear-gradient(180deg, rgba(18,20,25,.54), rgba(6,7,10,.44));
++  backdrop-filter: blur(18px) saturate(1.2);
++  border: 1px solid rgba(255,255,255,.13);
++}
++.rounded-xl, .rounded-2xl { border-radius: 18px; }
++button { transition: background .15s ease, transform .1s ease; }
++button:hover { background-color: rgba(255,255,255,.10); }
++button:active { transform: scale(.98); }
++input, select, textarea {
++  background: rgba(255,255,255,.09);
++  border: 1px solid rgba(255,255,255,.13);
++  border-radius: 12px;
++  color: #eef1f6;
++}
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/components/ui/AccountsCard.vue b/apps/app-frontend/src/components/ui/AccountsCard.vue
+--- a/apps/app-frontend/src/components/ui/AccountsCard.vue	2026-12-30 21:29:26.494880951 +0800
++++ b/apps/app-frontend/src/components/ui/AccountsCard.vue	2026-12-30 21:02:42.041237778 +0800
+@@ -25,16 +25,16 @@
+     >
+         <span>{{ formatMessage(messages.notSignedIn) }}</span>
+         <Button
+-            v-if="!offline"
++            v-if="false"
+             type="colored"
+             color="brand"
+             :disabled="loginDisabled"
+-            @click="login()"
++            @click="login()" data-mite-hidden="microsoft"
+             ><LogInIcon v-if="!loginDisabled" />
+             <SpinnerIcon v-else class="animate-spin" />
+             {{ formatMessage(messages.signInToMinecraft) }}
+         </Button>
+-        <Button v-if="!offline" :disabled="loginDisabled" @click="showYggdrasilAccountModal()"
++        <Button v-if="false" :disabled="loginDisabled" @click="showYggdrasilAccountModal()"
+             ><PlusIcon />
+             {{ formatMessage(messages.addThirdPartyAccount) }}
+         </Button>
+@@ -201,15 +201,15 @@
+             </Draggable>
+             <div class="flex flex-col gap-2 px-2 pt-2">
+                 <Button
+-                    v-if="accounts.length > 0 && !offline"
++                    v-if="false"
+                     class="w-full"
+                     :disabled="loginDisabled"
+-                    @click="login()"
++                    @click="login()" data-mite-hidden="microsoft"
+                     ><PlusIcon />
+                     {{ formatMessage(messages.addMicrosoftAccount) }}
+                 </Button>
+                 <Button
+-                    v-if="accounts.length > 0 && !offline"
++                    v-if="false"
+                     class="w-full"
+                     :disabled="loginDisabled"
+                     @click="showYggdrasilAccountModal()"
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/components/ui/settings/AboutSettings.vue b/apps/app-frontend/src/components/ui/settings/AboutSettings.vue
+--- a/apps/app-frontend/src/components/ui/settings/AboutSettings.vue	2026-12-30 21:29:26.541262129 +0800
++++ b/apps/app-frontend/src/components/ui/settings/AboutSettings.vue	2026-12-30 21:02:24.012007318 +0800
+@@ -28,7 +28,6 @@
+     shallowRef,
+ } from 'vue'
+ 
+-import AfdianIcon from '@/assets/external/afdian.png'
+ import QqIcon from '@/assets/external/qq.svg?component'
+ import EasterEggContributorsModal from '@/components/ui/easteregg/EasterEggContributorsModal.vue'
+ import EasterEggGameModal from '@/components/ui/easteregg/EasterEggGameModal.vue'
+@@ -494,28 +493,6 @@
+                         </span>
+                     </span>
+                 </button>
+-
+-                <a
+-                    :href="AxolotlBrandConfig.sponsorUrl"
+-                    target="_blank"
+-                    rel="noopener noreferrer"
+-                    class="flex min-w-0 items-center gap-3 rounded-xl bg-surface-4 p-4 transition-colors hover:bg-surface-5 sm:col-span-2"
+-                >
+-                    <span
+-                        class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface-2"
+-                    >
+-                        <img :src="AfdianIcon" alt="" class="size-7 object-contain" />
+-                    </span>
+-                    <span class="min-w-0 flex-1">
+-                        <span class="block font-semibold text-[var(--color-text-primary)]">
+-                            {{ formatMessage(messages.afdian) }}
+-                        </span>
+-                        <span class="block text-sm text-[var(--color-text-tertiary)]">
+-                            {{ formatMessage(messages.afdianDescription) }}
+-                        </span>
+-                    </span>
+-                    <ExternalIcon class="size-5 shrink-0 text-[var(--color-text-tertiary)]" />
+-                </a>
+             </div>
+         </SettingsSection>
+ 
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/components/ui/settings/UpdateSettings.vue b/apps/app-frontend/src/components/ui/settings/UpdateSettings.vue
+--- a/apps/app-frontend/src/components/ui/settings/UpdateSettings.vue	2026-12-30 21:29:26.581262130 +0800
++++ b/apps/app-frontend/src/components/ui/settings/UpdateSettings.vue	2026-12-30 21:02:23.949237504 +0800
+@@ -188,7 +188,7 @@
+         (['release', 'beta'] as const).map(async (channel) => {
+             try {
+                 const response = await tauriFetch(
+-                    `https://update.axlmc.org/latest?channel=${channel}`,
++                    `https://update.invalid/latest?channel=${channel}`,
+                 )
+                 if (!response.ok) return [channel, undefined] as const
+                 const payload = (await response.json()) as { version?: string }
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/config.ts b/apps/app-frontend/src/config.ts
+--- a/apps/app-frontend/src/config.ts	2026-12-30 21:29:26.628608722 +0800
++++ b/apps/app-frontend/src/config.ts	2026-12-30 21:02:07.623987867 +0800
+@@ -13,7 +13,7 @@
+     discordInviteUrl: 'https://discord.gg/jKRY6tgcgy',
+     qqGroupNumber: '830619067',
+     qqChannelUrl: 'https://pd.qq.com/s/9nfp5rlz0',
+-    sponsorUrl: 'https://afdian.com/a/Mystic-Stars',
++    sponsorUrl: '',
+     bundleIdentifier: 'red.ghs.axolotl',
+     deepLinkScheme: 'axolotl',
+     userAgent: (version: string, os: string) => `Axolotl-Launcher/${version} (${os})`,
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/data/sponsoredProviders.ts b/apps/app-frontend/src/data/sponsoredProviders.ts
+--- a/apps/app-frontend/src/data/sponsoredProviders.ts	2026-12-30 21:29:26.634982359 +0800
++++ b/apps/app-frontend/src/data/sponsoredProviders.ts	2026-12-30 21:02:15.723647849 +0800
+@@ -2,7 +2,4 @@
+ // SPDX-License-Identifier: GPL-3.0-only
+ 
+ /** Marketing links for sponsored AI providers, preferred over their homepages. */
+-export const sponsoredProviderWebsites: Record<string, string> = {
+-    codeflow: 'https://codeflow.sh/register?invite=4UHP2KYH',
+-    fastai: 'https://www.fastaitoken.com/register?aff=KBGN38QZUXNZ',
+-}
++export const sponsoredProviderWebsites: Record<string, string> = {}
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/helpers/app-update-download.test.ts b/apps/app-frontend/src/helpers/app-update-download.test.ts
+--- a/apps/app-frontend/src/helpers/app-update-download.test.ts	2026-12-30 21:29:26.644262131 +0800
++++ b/apps/app-frontend/src/helpers/app-update-download.test.ts	2026-12-30 21:16:34.641065364 +0800
+@@ -11,7 +11,7 @@
+         const openUrl = vi.fn().mockResolvedValue(undefined)
+         await openManualAppUpdate(version, openUrl)
+         expect(openUrl).toHaveBeenCalledExactlyOnceWith(
+-            `https://github.com/Axolotl-Launcher/Axolotl/releases/tag/v${version}`,
++            `https://update.invalid/releases/tag/v${version}`,
+         )
+     },
+ )
+@@ -20,7 +20,7 @@
+     const openUrl = vi.fn()
+     await openManualAppUpdate('1.2.3+build /?#', openUrl)
+     expect(openUrl).toHaveBeenCalledExactlyOnceWith(
+-        'https://github.com/Axolotl-Launcher/Axolotl/releases/tag/v1.2.3%2Bbuild%20%2F%3F%23',
++        'https://update.invalid/releases/tag/v1.2.3%2Bbuild%20%2F%3F%23',
+     )
+ })
+ 
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/helpers/app-update-download.ts b/apps/app-frontend/src/helpers/app-update-download.ts
+--- a/apps/app-frontend/src/helpers/app-update-download.ts	2026-12-30 21:29:26.644262131 +0800
++++ b/apps/app-frontend/src/helpers/app-update-download.ts	2026-12-30 21:16:34.640250414 +0800
+@@ -7,6 +7,6 @@
+     openUrl: (url: string) => Promise<void> | void,
+ ): Promise<void> {
+     await openUrl(
+-        `https://github.com/Axolotl-Launcher/Axolotl/releases/tag/${encodeURIComponent(`v${version}`)}`,
++        `https://update.invalid/releases/tag/${encodeURIComponent(`v${version}`)}`,
+     )
+ }
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/pages/Index.vue b/apps/app-frontend/src/pages/Index.vue
+--- a/apps/app-frontend/src/pages/Index.vue	2026-12-30 21:29:27.006878258 +0800
++++ b/apps/app-frontend/src/pages/Index.vue	2026-12-30 21:02:07.621259984 +0800
+@@ -44,14 +44,12 @@
+ import { HOME_LAUNCH_KEY } from '@/components/home/home-launch-context'
+ import { type HomeMinimalOptions, resolveHomeMinimalLayout } from '@/components/home/home-minimal'
+ import { getActivePlayerAccount } from '@/components/home/home-utils'
+-import HomeDailyChallenge from '@/components/home/HomeDailyChallenge.vue'
+ import HomeDashboard from '@/components/home/HomeDashboard.vue'
+ import HomeGreetingAccountModal from '@/components/home/HomeGreetingAccountModal.vue'
+ import HomeInstancePickerModal from '@/components/home/HomeInstancePickerModal.vue'
+ import HomeMinecraftNews from '@/components/home/HomeMinecraftNews.vue'
+ import HomeMinimal from '@/components/home/HomeMinimal.vue'
+ import HomeMinimalCustomizer from '@/components/home/HomeMinimalCustomizer.vue'
+-import HomePlayInsights from '@/components/home/HomePlayInsights.vue'
+ import { useHomeInstanceSelection } from '@/components/home/use-home-instance-selection'
+ import { useInstanceList } from '@/composables/instances/use-instance-list'
+ import { useNetworkStatus } from '@/composables/useNetworkStatus'
+@@ -551,8 +549,6 @@
+             class="flex min-w-0 flex-col slide-enter-active"
+             :class="{ 'slide-enter-from': !animateSidebarShow }"
+         >
+-            <HomePlayInsights />
+-            <HomeDailyChallenge />
+             <HomeMinecraftNews />
+         </div>
+     </Teleport>
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/pages/MiteServer.vue b/apps/app-frontend/src/pages/MiteServer.vue
+--- a/apps/app-frontend/src/pages/MiteServer.vue	1970-01-01 08:00:00.000000000 +0800
++++ b/apps/app-frontend/src/pages/MiteServer.vue	2026-12-30 21:16:44.320250561 +0800
+@@ -0,0 +1,79 @@
++<template>
++  <div class="mite-page">
++    <h1>MITE打破一切专用服</h1>
++    <p>现行目录：{{ root }}</p>
++    <p>状态：{{ statusText }}（端口 25568）</p>
++    <div class="row">
++      <button @click="start">启动服务端</button>
++      <button @click="stop">正常停止（stop）</button>
++      <button @click="refresh">刷新状态</button>
++    </div>
++    <h2>视距</h2>
++    <p>上限允许到 31，不要调到 32。客户端渲染 16 时服务端调更远，画面也不会画出自己渲染距离以外的地形。</p>
++    <div class="row">
++      <input v-model.number="viewDistance" type="number" min="3" max="31" />
++      <button @click="applyViewDistance">运行中调整</button>
++    </div>
++    <h2>游戏入口（离线账号）</h2>
++    <div class="row">
++      <input v-model="username" placeholder="离线用户名" />
++      <button @click="launch('1.6.4-MITE')">启动官方原版</button>
++      <button @click="launch('1.6.4-MITE-creative-gate-v2-f3cn')">启动配套客户端</button>
++    </div>
++    <p>官方原版只读不覆盖。进服地址 127.0.0.1:25568。</p>
++    <h2>控制台</h2>
++    <div class="row">
++      <input v-model="command" placeholder="输入控制台命令" @keyup.enter="send" />
++      <button @click="send">发送</button>
++    </div>
++    <pre class="log">{{ log.join('\n') }}</pre>
++    <pre v-if="message">{{ message }}</pre>
++  </div>
++</template>
++<script setup lang="ts">
++import { computed, onBeforeUnmount, ref } from 'vue'
++import { invoke } from '@tauri-apps/api/core'
++const base = 'D:\\PCL\\MITE0.9.1\\MITE0.9.1 Dedicated Server'
++const root = ref(`${base}\\MITE_Dedicated_Server_Rebuild_v1.0\\dist\\server_creative_gate`)
++const minecraftDir = `${base}\\Mite：打破一切[0.9.1正式版][3月23日更新]\\.minecraft`
++const java = `${base}\\MITE_Dedicated_Server_Rebuild_v1.0\\dist\\server\\bin\\jre\\bin\\java.exe`
++const status = ref('stopped')
++const statusText = computed(() =>
++  status.value === 'running' ? '运行中' : status.value === 'starting' ? '启动中' : '已停止')
++const viewDistance = ref(3)
++const command = ref('')
++const username = ref('Player')
++const message = ref('')
++const log = ref<string[]>([])
++async function run(fn: () => Promise<unknown>) {
++  try { message.value = String(await fn() ?? 'ok') } catch (e) { message.value = String(e) }
++  await refresh()
++}
++const start = () => run(() => invoke('mite_server_start', { root: root.value }))
++const stop = () => run(() => invoke('mite_server_stop'))
++const send = () => run(() => invoke('mite_server_command', { command: command.value }))
++const launch = (version: string) =>
++  run(() => invoke('mite_client_launch', { minecraftDir, version, username: username.value, java }))
++function applyViewDistance() {
++  const v = Math.min(31, Math.max(3, viewDistance.value || 3))
++  viewDistance.value = v
++  return run(() => invoke('mite_server_command', { command: `viewdistance ${v}` }))
++}
++async function refresh() {
++  try {
++    status.value = await invoke<string>('mite_server_status')
++    log.value = await invoke<string[]>('mite_server_log')
++  } catch { /* backend unavailable in browser preview */ }
++}
++refresh()
++const timer = setInterval(refresh, 1000)
++onBeforeUnmount(() => clearInterval(timer))
++</script>
++<style scoped>
++.mite-page { padding: 24px; color: var(--color-text-primary); }
++.row { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
++button, input { border-radius: 12px; padding: 8px 14px; }
++.log { max-height: 320px; overflow: auto; white-space: pre-wrap; font-size: 12px;
++  background: rgba(6,7,10,.44); border: 1px solid rgba(255,255,255,.13);
++  border-radius: 18px; padding: 12px; }
++</style>
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/routes/home.ts b/apps/app-frontend/src/routes/home.ts
+--- a/apps/app-frontend/src/routes/home.ts	2026-12-30 21:29:27.045640624 +0800
++++ b/apps/app-frontend/src/routes/home.ts	2026-12-30 21:03:01.485531202 +0800
+@@ -15,4 +15,10 @@
+             discordActivity: 'Idling...',
+         },
+     },
++    {
++        path: '/mite',
++        name: 'MiteServer',
++        component: () => import('@/pages/MiteServer.vue'),
++        meta: { breadcrumb: [{ name: 'MITE' }] },
++    },
+ ]
