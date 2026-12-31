@@ -1,0 +1,100 @@
+name: Build Windows x64 (portable)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    env:
+      SQLX_OFFLINE: "true"
+      CARGO_PROFILE_RELEASE_LTO: "true"
+      CARGO_BUILD_JOBS: "4"
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: mite
+      - name: Checkout Axolotl v1.11.6 pinned with submodules, apply patch
+        working-directory: .
+        shell: bash
+        run: |
+          git clone https://github.com/Axolotl-Launcher/Axolotl src
+          cd src
+          git checkout 896117e2e92e22a807bd809aa15a8e2e14c5ae7e
+          git submodule update --init --recursive
+          git apply ../mite/patches/mite-launcher.patch
+          curl -L -o apps/app-frontend/src/assets/font/panelui.ttf "https://raw.githubusercontent.com/TTJx03/RVC-Cloud-UI/76c7f15776b83cb3c6fd0128fe405ad9420d2c66/cpp-ui/%E5%AD%97%E4%BD%93/OPPO.ttf"
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: src/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: src/.nvmrc
+          cache: pnpm
+          cache-dependency-path: src/pnpm-lock.yaml
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: |
+          toolchain="$(node -e 'const fs=require("node:fs");const s=fs.readFileSync("rust-toolchain.toml","utf8");process.stdout.write(s.match(/^channel\s*=\s*"([^"]+)"/m)[1]);')"
+          rustup toolchain install "$toolchain" --profile minimal --component rustfmt
+          rustup default "$toolchain"
+      - id: seed-map-toolchain
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+      - name: Install pinned seed map compiler
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          gcc_version=16.2.0-6
+          packages=(gcc gcc-libs libgcc 'libstdc++' cc-libs libatomic libgomp libquadmath)
+          urls=()
+          for package in "${packages[@]}"; do
+            urls+=("https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-${package}-${gcc_version}-any.pkg.tar.zst")
+          done
+          pacman -U --noconfirm --needed "${urls[@]}"
+      - name: Select seed map compiler
+        shell: pwsh
+        run: |
+          $compiler = Join-Path '${{ steps.seed-map-toolchain.outputs.msys2-location }}' 'ucrt64/bin/gcc.exe'
+          if (!(Test-Path -LiteralPath $compiler -PathType Leaf)) { throw "Seed map compiler is missing: $compiler" }
+          "$(Split-Path -Parent $compiler)" >> $env:GITHUB_PATH
+          "AXOLOTL_CUBIOMES_CC=$compiler" >> $env:GITHUB_ENV
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Prepare build resources in src
+        shell: bash
+        run: |
+          node scripts/axolotl/sync-contributors.mjs
+          node scripts/axolotl/prepare-build-resources.mjs
+          resources="$(node -p 'require("node:path").resolve("target/build-resources")')"
+          echo "AXOLOTL_BUILD_RESOURCES=$resources" >> "$GITHUB_ENV"
+      - name: Compile application
+        run: node scripts/axolotl/build-desktop.mjs --profile release
+      - name: Compile updater UI
+        run: node scripts/axolotl/build-desktop.mjs --profile release --installer-only
+      - name: Package portable (upstream package-windows.mjs contents, no signing/release)
+        working-directory: .
+        shell: pwsh
+        run: |
+          $portable = "portable/MITE Break Launcher"
+          New-Item -ItemType Directory -Force "$portable/.Axolotl" | Out-Null
+          Copy-Item "src/target/release/MITE-Break-Launcher.exe" "$portable/MITE-Break-Launcher.exe"
+          Copy-Item "src/target/release/axolotl-installer-ui.exe" "$portable/axolotl-updater.exe"
+          Copy-Item -Recurse "src/apps/app/resources/seed-map" "$portable/resources/seed-map"
+          Copy-Item -Recurse "src/apps/app/resources/blockbench-skin" "$portable/resources/blockbench-skin"
+          $notices = "$portable/resources/seed-map/licenses"
+          New-Item -ItemType Directory -Force $notices | Out-Null
+          Copy-Item "src/third-party/licenses/Hongshi-2.1-MIT.txt" "$notices/Hongshi-2.1-MIT.txt"
+          Compress-Archive -Path "portable/*" -DestinationPath mite-break-launcher-windows-x64-portable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mite-break-launcher-windows-x64-portable
+          path: mite-break-launcher-windows-x64-portable.zip
+          if-no-files-found: error
