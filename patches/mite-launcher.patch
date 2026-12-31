@@ -10,6 +10,20 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/capabilities/plugi
          },
          {
            "url": "http://localhost:8000/*"
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/permissions/default.toml b/apps/app/permissions/default.toml
+--- a/apps/app/permissions/default.toml	2026-12-30 21:29:27.091262138 +0800
++++ b/apps/app/permissions/default.toml	2026-12-31 11:20:13.235668401 +0800
+@@ -37,4 +37,10 @@
+   "allow-lightweight-mode-set-route",
+   "allow-lightweight-mode-enter",
+   "allow-update-traffic-lights-anchor",
++  "allow-mite-server-start",
++  "allow-mite-server-stop",
++  "allow-mite-server-command",
++  "allow-mite-server-status",
++  "allow-mite-server-log",
++  "allow-mite-client-launch",
+ ]
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/src/main.rs b/apps/app/src/main.rs
 --- a/apps/app/src/main.rs	2026-12-30 21:29:27.169262139 +0800
 +++ b/apps/app/src/main.rs	2026-12-30 21:16:34.636438063 +0800
