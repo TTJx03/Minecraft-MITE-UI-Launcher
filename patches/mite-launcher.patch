@@ -1,4 +1,4 @@
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/capabilities/plugins.json b/apps/app/capabilities/plugins.json
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app/capabilities/plugins.json b/apps/app/capabilities/plugins.json
 --- a/apps/app/capabilities/plugins.json	2026-12-30 21:29:27.053161627 +0800
 +++ b/apps/app/capabilities/plugins.json	2026-12-30 21:02:15.723114697 +0800
 @@ -63,7 +63,7 @@
@@ -10,7 +10,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/capabilities/plugi
          },
          {
            "url": "http://localhost:8000/*"
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/permissions/default.toml b/apps/app/permissions/default.toml
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app/permissions/default.toml b/apps/app/permissions/default.toml
 --- a/apps/app/permissions/default.toml	2026-12-30 21:29:27.091262138 +0800
 +++ b/apps/app/permissions/default.toml	2026-12-31 11:20:13.235668401 +0800
 @@ -37,4 +37,10 @@
@@ -24,7 +24,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/permissions/defaul
 +  "allow-mite-server-log",
 +  "allow-mite-client-launch",
  ]
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/src/main.rs b/apps/app/src/main.rs
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app/src/main.rs b/apps/app/src/main.rs
 --- a/apps/app/src/main.rs	2026-12-30 21:29:27.169262139 +0800
 +++ b/apps/app/src/main.rs	2026-12-30 21:16:34.636438063 +0800
 @@ -34,6 +34,7 @@
@@ -48,7 +48,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/src/main.rs b/apps
              get_update_channel,
              set_update_channel,
              get_update_preferences,
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/src/mite_server.rs b/apps/app/src/mite_server.rs
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app/src/mite_server.rs b/apps/app/src/mite_server.rs
 --- a/apps/app/src/mite_server.rs	1970-01-01 08:00:00.000000000 +0800
 +++ b/apps/app/src/mite_server.rs	2026-12-30 21:16:34.559250413 +0800
 @@ -0,0 +1,148 @@
@@ -200,7 +200,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/src/mite_server.rs
 +        .current_dir(&mc).spawn().map_err(|e| e.to_string())?;
 +    Ok(format!("launched {version}"))
 +}
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/src/updater_impl.rs b/apps/app/src/updater_impl.rs
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app/src/updater_impl.rs b/apps/app/src/updater_impl.rs
 --- a/apps/app/src/updater_impl.rs	2026-12-30 21:29:27.214262140 +0800
 +++ b/apps/app/src/updater_impl.rs	2026-12-30 21:16:34.639350925 +0800
 @@ -27,11 +27,11 @@
@@ -273,7 +273,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/src/updater_impl.r
          );
      }
  
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/tauri-release.conf.json b/apps/app/tauri-release.conf.json
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app/tauri-release.conf.json b/apps/app/tauri-release.conf.json
 --- a/apps/app/tauri-release.conf.json	2026-12-30 21:29:27.216343392 +0800
 +++ b/apps/app/tauri-release.conf.json	2026-12-30 21:02:07.624400037 +0800
 @@ -13,7 +13,7 @@
@@ -285,7 +285,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/tauri-release.conf
        "windows": {
          "installMode": "quiet"
        }
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/tauri.conf.json b/apps/app/tauri.conf.json
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app/tauri.conf.json b/apps/app/tauri.conf.json
 --- a/apps/app/tauri.conf.json	2026-12-30 21:29:27.216892298 +0800
 +++ b/apps/app/tauri.conf.json	2026-12-30 22:08:41.123111351 +0800
 @@ -71,9 +71,9 @@
@@ -309,7 +309,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app/tauri.conf.json b/
          "label": "main",
          "width": 1280,
          "minHeight": 700,
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/index.html b/apps/app-frontend/index.html
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/index.html b/apps/app-frontend/index.html
 --- a/apps/app-frontend/index.html	2026-12-30 21:29:25.947428824 +0800
 +++ b/apps/app-frontend/index.html	2026-12-30 22:08:41.124640632 +0800
 @@ -8,7 +8,7 @@
@@ -321,9 +321,9 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/index.htm
  
          <link rel="stylesheet" href="/src/assets/stylesheets/global.scss" />
      </head>
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/App.vue b/apps/app-frontend/src/App.vue
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/App.vue b/apps/app-frontend/src/App.vue
 --- a/apps/app-frontend/src/App.vue	2026-12-30 21:29:26.087079373 +0800
-+++ b/apps/app-frontend/src/App.vue	2026-12-30 22:08:41.127590241 +0800
++++ b/apps/app-frontend/src/App.vue	2027-01-01 10:51:49.511690828 +0800
 @@ -1174,7 +1174,7 @@
      },
      closeLauncherTitle: {
@@ -333,6 +333,15 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/App.v
      },
      closeLauncherDirect: {
          id: 'app.close-launcher.direct',
+@@ -1672,7 +1672,7 @@
+     isDevEnvironment.value = dev
+     pendingUpdateAnnouncementVersion.value = pending_update_toast_for_version
+     pendingUpdateFailure.value = initialSettings.pending_update_failure ?? null
+-    privacyConsentPending.value = telemetry_consent_version < 1
++    privacyConsentPending.value = false
+     const oobePending = oobe.prepare(oobe_completed_steps)
+     if (oobePending) {
+         // Shown now, before the awaits below: every startup dialog and community announcement
 @@ -2724,11 +2724,11 @@
      },
      meteredBody: {
@@ -370,7 +379,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/App.v
                      v-for="page in themePackPages"
                      :key="`${page.packId}:${page.pageId}`"
                      v-tooltip.right="page.title"
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/assets/stylesheets/global.scss b/apps/app-frontend/src/assets/stylesheets/global.scss
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/assets/stylesheets/global.scss b/apps/app-frontend/src/assets/stylesheets/global.scss
 --- a/apps/app-frontend/src/assets/stylesheets/global.scss	2026-12-30 21:29:26.413836245 +0800
 +++ b/apps/app-frontend/src/assets/stylesheets/global.scss	2026-12-30 21:02:56.788238002 +0800
 @@ -790,3 +790,5 @@
@@ -379,10 +388,10 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/asset
  }
 +
 +@import "./panelui-theme.scss";
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss b/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss b/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss
 --- a/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss	1970-01-01 08:00:00.000000000 +0800
-+++ b/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss	2026-12-30 21:16:40.640250505 +0800
-@@ -0,0 +1,42 @@
++++ b/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss	2027-01-01 10:51:52.886110727 +0800
+@@ -0,0 +1,63 @@
 +/* PanelUI appearance (RVC-Cloud-UI cpp-ui PanelUI theme.h, night glass).
 +   Route A: replicate PanelUI look in the existing Vue frontend.
 +   Function code unchanged; only design tokens / surfaces. */
@@ -425,7 +434,28 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/asset
 +  border-radius: 12px;
 +  color: #eef1f6;
 +}
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/components/ui/AccountsCard.vue b/apps/app-frontend/src/components/ui/AccountsCard.vue
++/* Selected rows + recommended badges: dark bg, light text (readable) */
++[aria-selected="true"], .selected, [data-selected="true"] {
++  background: #14171b !important;
++  color: #eef1f6 !important;
++  border: 1px solid rgba(255,255,255,.13);
++}
++[aria-selected="true"] *, .selected * { color: #eef1f6 !important; }
++.badge, [class*="badge"], [class*="recommended"], [class*="Recommended"] {
++  background: #14171b !important;
++  color: #eef1f6 !important;
++}
++/* PanelUI structure: glass rail, floating panels, hairlines, chips */
++nav, aside, [class*="nav-rail"], [class*="sidebar"] {
++  background-image: linear-gradient(180deg, rgba(18,20,25,.54), rgba(6,7,10,.44));
++  backdrop-filter: blur(18px) saturate(1.2);
++  border-right: 1px solid rgba(255,255,255,.085);
++}
++main > div, section {
++  border-radius: 18px;
++}
++hr, [class*="divider"] { border-color: rgba(255,255,255,.085) !important; }
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/components/ui/AccountsCard.vue b/apps/app-frontend/src/components/ui/AccountsCard.vue
 --- a/apps/app-frontend/src/components/ui/AccountsCard.vue	2026-12-30 21:29:26.494880951 +0800
 +++ b/apps/app-frontend/src/components/ui/AccountsCard.vue	2026-12-30 21:02:42.041237778 +0800
 @@ -25,16 +25,16 @@
@@ -467,7 +497,91 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/compo
                      class="w-full"
                      :disabled="loginDisabled"
                      @click="showYggdrasilAccountModal()"
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/components/ui/settings/AboutSettings.vue b/apps/app-frontend/src/components/ui/settings/AboutSettings.vue
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/components/ui/AxolotlLogo.vue b/apps/app-frontend/src/components/ui/AxolotlLogo.vue
+--- a/apps/app-frontend/src/components/ui/AxolotlLogo.vue	2026-12-30 21:29:26.496083570 +0800
++++ b/apps/app-frontend/src/components/ui/AxolotlLogo.vue	2027-01-01 10:51:49.501071690 +0800
+@@ -3,11 +3,11 @@
+ 
+ <template>
+     <div
+-        aria-label="Axolotl"
++        aria-label="MITE Break Launcher"
+         class="flex h-full items-center gap-2 font-extrabold text-[var(--color-text-primary)]"
+     >
+         <img aria-hidden="true" class="aspect-square h-full object-contain" :src="axolotlVisual" />
+-        <span v-if="!iconOnly" class="hidden text-sm tracking-wide xl:inline">Axolotl</span>
++        <span v-if="!iconOnly" class="hidden text-sm tracking-wide xl:inline">MITE Break Launcher</span>
+     </div>
+ </template>
+ 
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/components/ui/SplashScreen.vue b/apps/app-frontend/src/components/ui/SplashScreen.vue
+--- a/apps/app-frontend/src/components/ui/SplashScreen.vue	2026-12-30 21:29:26.507423257 +0800
++++ b/apps/app-frontend/src/components/ui/SplashScreen.vue	2027-01-01 10:51:49.500268745 +0800
+@@ -9,7 +9,7 @@
+                 class="absolute z-[9998] flex h-screen w-full flex-col items-center justify-center gap-4"
+                 data-tauri-drag-region
+             >
+-                <img class="app-logo" src="@/assets/axolotl.png" alt="Axolotl Launcher" />
++                <img class="absolute inset-0 h-full w-full object-cover" src="@/assets/mite-splash.jpg" alt="MITE Break Launcher" />
+                 <ProgressBar
+                     class="max-w-xs"
+                     :progress="Math.min(loadingProgress, 100)"
+@@ -48,7 +48,7 @@
+ const messages = defineMessages({
+     startingLauncher: {
+         id: 'app.splash.starting',
+-        defaultMessage: 'Starting Axolotl Launcher...',
++        defaultMessage: 'Starting MITE Break Launcher...',
+     },
+     updatingAppDirectory: {
+         id: 'app.splash.updating-app-directory',
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/components/ui/oobe/OobeHost.vue b/apps/app-frontend/src/components/ui/oobe/OobeHost.vue
+--- a/apps/app-frontend/src/components/ui/oobe/OobeHost.vue	2026-12-30 21:29:26.527262129 +0800
++++ b/apps/app-frontend/src/components/ui/oobe/OobeHost.vue	2027-01-01 10:51:49.501580594 +0800
+@@ -42,7 +42,7 @@
+     skip: { id: 'app.oobe.action.skip', defaultMessage: 'Skip' },
+     finish: { id: 'app.oobe.action.finish', defaultMessage: 'Finish' },
+     progress: { id: 'app.oobe.progress', defaultMessage: 'Setup progress' },
+-    dialogLabel: { id: 'app.oobe.dialog-label', defaultMessage: 'Set up Axolotl Launcher' },
++    dialogLabel: { id: 'app.oobe.dialog-label', defaultMessage: 'Set up MITE Break Launcher' },
+ })
+ 
+ const index = ref(0)
+@@ -146,7 +146,7 @@
+                 <span
+                     data-tauri-drag-region
+                     class="text-sm font-semibold text-[var(--color-text-tertiary)]"
+-                    >Axolotl Launcher</span
++                    >MITE Break Launcher</span
+                 >
+             </div>
+             <ol
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/components/ui/oobe/steps.ts b/apps/app-frontend/src/components/ui/oobe/steps.ts
+--- a/apps/app-frontend/src/components/ui/oobe/steps.ts	2026-12-30 21:29:26.528417396 +0800
++++ b/apps/app-frontend/src/components/ui/oobe/steps.ts	2027-01-01 10:51:49.507357444 +0800
+@@ -111,21 +111,4 @@
+         component: defineAsyncComponent(() => import('./steps/java/JavaStep.vue')),
+         art: defineAsyncComponent(() => import('./steps/java/JavaArt.vue')),
+     },
+-    {
+-        id: 'appearance_v1',
+-        label: messages.appearanceLabel,
+-        title: messages.appearanceTitle,
+-        layout: 'card',
+-        skippable: false,
+-        component: defineAsyncComponent(() => import('./steps/appearance/AppearanceStep.vue')),
+-        art: defineAsyncComponent(() => import('./steps/appearance/AppearanceArt.vue')),
+-    },
+-    {
+-        id: 'welcome_v1',
+-        label: messages.welcomeLabel,
+-        title: messages.welcomeTitle,
+-        layout: 'hero',
+-        skippable: false,
+-        component: defineAsyncComponent(() => import('./steps/welcome/WelcomeStep.vue')),
+-    },
+ ]
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/components/ui/settings/AboutSettings.vue b/apps/app-frontend/src/components/ui/settings/AboutSettings.vue
 --- a/apps/app-frontend/src/components/ui/settings/AboutSettings.vue	2026-12-30 21:29:26.541262129 +0800
 +++ b/apps/app-frontend/src/components/ui/settings/AboutSettings.vue	2026-12-30 22:08:41.133010493 +0800
 @@ -28,7 +28,6 @@
@@ -522,7 +636,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/compo
              </div>
          </SettingsSection>
  
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/components/ui/settings/UpdateSettings.vue b/apps/app-frontend/src/components/ui/settings/UpdateSettings.vue
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/components/ui/settings/UpdateSettings.vue b/apps/app-frontend/src/components/ui/settings/UpdateSettings.vue
 --- a/apps/app-frontend/src/components/ui/settings/UpdateSettings.vue	2026-12-30 21:29:26.581262130 +0800
 +++ b/apps/app-frontend/src/components/ui/settings/UpdateSettings.vue	2026-12-30 21:02:23.949237504 +0800
 @@ -188,7 +188,7 @@
@@ -534,7 +648,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/compo
                  )
                  if (!response.ok) return [channel, undefined] as const
                  const payload = (await response.json()) as { version?: string }
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/config.ts b/apps/app-frontend/src/config.ts
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/config.ts b/apps/app-frontend/src/config.ts
 --- a/apps/app-frontend/src/config.ts	2026-12-30 21:29:26.628608722 +0800
 +++ b/apps/app-frontend/src/config.ts	2026-12-30 22:08:41.124937437 +0800
 @@ -5,7 +5,7 @@
@@ -555,7 +669,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/confi
      bundleIdentifier: 'red.ghs.axolotl',
      deepLinkScheme: 'axolotl',
      userAgent: (version: string, os: string) => `Axolotl-Launcher/${version} (${os})`,
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/data/sponsoredProviders.ts b/apps/app-frontend/src/data/sponsoredProviders.ts
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/data/sponsoredProviders.ts b/apps/app-frontend/src/data/sponsoredProviders.ts
 --- a/apps/app-frontend/src/data/sponsoredProviders.ts	2026-12-30 21:29:26.634982359 +0800
 +++ b/apps/app-frontend/src/data/sponsoredProviders.ts	2026-12-30 21:02:15.723647849 +0800
 @@ -2,7 +2,4 @@
@@ -567,7 +681,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/data/
 -    fastai: 'https://www.fastaitoken.com/register?aff=KBGN38QZUXNZ',
 -}
 +export const sponsoredProviderWebsites: Record<string, string> = {}
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/helpers/app-update-download.test.ts b/apps/app-frontend/src/helpers/app-update-download.test.ts
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/helpers/app-update-download.test.ts b/apps/app-frontend/src/helpers/app-update-download.test.ts
 --- a/apps/app-frontend/src/helpers/app-update-download.test.ts	2026-12-30 21:29:26.644262131 +0800
 +++ b/apps/app-frontend/src/helpers/app-update-download.test.ts	2026-12-30 21:16:34.641065364 +0800
 @@ -11,7 +11,7 @@
@@ -588,7 +702,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/helpe
      )
  })
  
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/helpers/app-update-download.ts b/apps/app-frontend/src/helpers/app-update-download.ts
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/helpers/app-update-download.ts b/apps/app-frontend/src/helpers/app-update-download.ts
 --- a/apps/app-frontend/src/helpers/app-update-download.ts	2026-12-30 21:29:26.644262131 +0800
 +++ b/apps/app-frontend/src/helpers/app-update-download.ts	2026-12-30 21:16:34.640250414 +0800
 @@ -7,6 +7,6 @@
@@ -599,7 +713,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/helpe
 +        `https://update.invalid/releases/tag/${encodeURIComponent(`v${version}`)}`,
      )
  }
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/pages/Index.vue b/apps/app-frontend/src/pages/Index.vue
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/pages/Index.vue b/apps/app-frontend/src/pages/Index.vue
 --- a/apps/app-frontend/src/pages/Index.vue	2026-12-30 21:29:27.006878258 +0800
 +++ b/apps/app-frontend/src/pages/Index.vue	2026-12-30 21:02:07.621259984 +0800
 @@ -44,14 +44,12 @@
@@ -626,7 +740,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/pages
              <HomeMinecraftNews />
          </div>
      </Teleport>
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/pages/MiteServer.vue b/apps/app-frontend/src/pages/MiteServer.vue
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/pages/MiteServer.vue b/apps/app-frontend/src/pages/MiteServer.vue
 --- a/apps/app-frontend/src/pages/MiteServer.vue	1970-01-01 08:00:00.000000000 +0800
 +++ b/apps/app-frontend/src/pages/MiteServer.vue	2026-12-30 21:16:44.320250561 +0800
 @@ -0,0 +1,79 @@
@@ -709,7 +823,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/pages
 +  background: rgba(6,7,10,.44); border: 1px solid rgba(255,255,255,.13);
 +  border-radius: 18px; padding: 12px; }
 +</style>
-diff -ruN '--exclude=.git' '--exclude=panelui.ttf' a/apps/app-frontend/src/routes/home.ts b/apps/app-frontend/src/routes/home.ts
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/routes/home.ts b/apps/app-frontend/src/routes/home.ts
 --- a/apps/app-frontend/src/routes/home.ts	2026-12-30 21:29:27.045640624 +0800
 +++ b/apps/app-frontend/src/routes/home.ts	2026-12-30 21:03:01.485531202 +0800
 @@ -15,4 +15,10 @@
