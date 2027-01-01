@@ -1042,8 +1042,16 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
                  style="
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/pages/library/Index.vue b/apps/app-frontend/src/pages/library/Index.vue
 --- a/apps/app-frontend/src/pages/library/Index.vue	2026-12-30 21:29:27.028262137 +0800
-+++ b/apps/app-frontend/src/pages/library/Index.vue	2027-01-01 13:59:48.597611849 +0800
-@@ -60,7 +60,6 @@
++++ b/apps/app-frontend/src/pages/library/Index.vue	2027-01-01 14:01:00.367491386 +0800
+@@ -7,7 +7,6 @@
+ import { Button, defineMessages, injectNotificationManager, NavTabs, useVIntl } from '@modrinth/ui'
+ import { useRoute, useRouter } from 'vue-router'
+ 
+-import { NewInstanceImage } from '@/assets/icons'
+ import { useInstanceList } from '@/composables/instances/use-instance-list'
+ import { useBreadcrumbs } from '@/store/breadcrumbs.js'
+ 
+@@ -60,7 +59,6 @@
              class="no-instance flex flex-col items-center justify-center h-full gap-3"
          >
              <div class="icon">
