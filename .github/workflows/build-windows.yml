@@ -29,6 +29,8 @@ jobs:
           git submodule update --init --recursive
           git apply ../mite/patches/mite-launcher.patch
           curl -L -o apps/app-frontend/src/assets/font/panelui.ttf "https://raw.githubusercontent.com/TTJx03/RVC-Cloud-UI/76c7f15776b83cb3c6fd0128fe405ad9420d2c66/cpp-ui/%E5%AD%97%E4%BD%93/OPPO.ttf"
+          base64 -d ../mite/assets/mite-splash.jpg.b64 > apps/app-frontend/src/assets/mite-splash.jpg
+          base64 -d ../mite/assets/icon.ico.b64 > apps/app/icons/icon.ico
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: src/package.json
