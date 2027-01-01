@@ -12,8 +12,8 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
            "url": "http://localhost:8000/*"
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app/permissions/default.toml b/apps/app/permissions/default.toml
 --- a/apps/app/permissions/default.toml	2026-12-30 21:29:27.091262138 +0800
-+++ b/apps/app/permissions/default.toml	2026-12-31 11:20:13.235668401 +0800
-@@ -37,4 +37,10 @@
++++ b/apps/app/permissions/default.toml	2027-01-01 13:23:44.184586732 +0800
+@@ -37,4 +37,17 @@
    "allow-lightweight-mode-set-route",
    "allow-lightweight-mode-enter",
    "allow-update-traffic-lights-anchor",
@@ -23,10 +23,17 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
 +  "allow-mite-server-status",
 +  "allow-mite-server-log",
 +  "allow-mite-client-launch",
++  "allow-mite-server-properties",
++  "allow-mite-server-save-properties",
++  "allow-mite-server-info",
++  "allow-mite-backup-list",
++  "allow-mite-backup-create",
++  "allow-mite-backup-delete",
++  "allow-mite-open-dir",
  ]
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app/src/main.rs b/apps/app/src/main.rs
 --- a/apps/app/src/main.rs	2026-12-30 21:29:27.169262139 +0800
-+++ b/apps/app/src/main.rs	2026-12-30 21:16:34.636438063 +0800
++++ b/apps/app/src/main.rs	2027-01-01 13:23:44.183742564 +0800
 @@ -34,6 +34,7 @@
  mod executable_install;
  mod exit_barrier;
@@ -35,7 +42,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
  mod mod_translation;
  mod portable;
  #[cfg(windows)]
-@@ -1169,6 +1170,12 @@
+@@ -1169,6 +1170,19 @@
          .manage(UpdateMethod::detect())
          .invoke_handler(tauri::generate_handler![
              initialize_state,
@@ -45,13 +52,20 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
 +            mite_server::mite_server_status,
 +            mite_server::mite_server_log,
 +            mite_server::mite_client_launch,
++            mite_server::mite_open_dir,
++            mite_server::mite_backup_delete,
++            mite_server::mite_backup_create,
++            mite_server::mite_backup_list,
++            mite_server::mite_server_info,
++            mite_server::mite_server_save_properties,
++            mite_server::mite_server_properties,
              get_update_channel,
              set_update_channel,
              get_update_preferences,
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app/src/mite_server.rs b/apps/app/src/mite_server.rs
 --- a/apps/app/src/mite_server.rs	1970-01-01 08:00:00.000000000 +0800
-+++ b/apps/app/src/mite_server.rs	2026-12-30 21:16:34.559250413 +0800
-@@ -0,0 +1,148 @@
++++ b/apps/app/src/mite_server.rs	2027-01-01 13:23:44.177900026 +0800
+@@ -0,0 +1,237 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +//! MITE dedicated-server + client control. Stop is graceful via stdin
 +//! "stop"; never force-kills Java. Status is "running" only while the
@@ -64,10 +78,12 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
 +struct ServerState { child: Child, stdin: ChildStdin, listening: bool }
 +static SERVER: Mutex<Option<ServerState>> = Mutex::new(None);
 +static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
++static PORT: Mutex<u16> = Mutex::new(25568);
++static STARTED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 +
 +fn push_log(line: String) {
 +    let mut log = LOG.lock().unwrap();
-+    if line.contains("Listening on port 25568") {
++    if line.contains(&format!("Listening on port {}", *PORT.lock().unwrap())) {
 +        if let Some(s) = SERVER.lock().unwrap().as_mut() { s.listening = true; }
 +    }
 +    log.push(line);
@@ -107,6 +123,9 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
 +pub fn mite_server_start(root: String) -> Result<String, String> {
 +    let root = std::path::PathBuf::from(&root);
 +    verify_jars(&root)?;
++    *PORT.lock().unwrap() = read_properties(&root).get("server-port")
++        .and_then(|v| v.parse().ok()).unwrap_or(25568);
++    *STARTED.lock().unwrap() = Some(std::time::Instant::now());
 +    let mut guard = SERVER.lock().unwrap();
 +    if guard.is_some() { return Err("server already running".into()); }
 +    LOG.lock().unwrap().clear();
@@ -199,6 +218,90 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
 +        .args(["--accessToken", "0", "--uuid", "00000000-0000-3000-8000-000000000000"])
 +        .current_dir(&mc).spawn().map_err(|e| e.to_string())?;
 +    Ok(format!("launched {version}"))
++}
++
++pub fn read_properties(root: &std::path::Path) -> std::collections::HashMap<String,String> {
++    let mut m = std::collections::HashMap::new();
++    if let Ok(text) = std::fs::read_to_string(root.join("server.properties")) {
++        for line in text.lines() {
++            if let Some((k,v)) = line.split_once('=') { m.insert(k.trim().into(), v.trim().into()); }
++        }
++    }
++    m
++}
++#[tauri::command]
++pub fn mite_server_properties(root: String) -> std::collections::HashMap<String,String> {
++    read_properties(&std::path::PathBuf::from(root))
++}
++#[tauri::command]
++pub fn mite_server_save_properties(root: String, values: std::collections::HashMap<String,String>)
++    -> Result<(), String> {
++    let path = std::path::PathBuf::from(&root).join("server.properties");
++    let old = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
++    let mut seen = std::collections::HashSet::new();
++    let mut out: Vec<String> = old.lines().map(|line| {
++        if let Some((k,_)) = line.split_once('=') {
++            if let Some(v) = values.get(k.trim()) { seen.insert(k.trim().to_string());
++                return format!("{}={}", k.trim(), v); }
++        }
++        line.to_string()
++    }).collect();
++    for (k,v) in &values { if !seen.contains(k) { out.push(format!("{k}={v}")); } }
++    std::fs::write(&path, out.join("\n") + "\n").map_err(|e| e.to_string())
++}
++#[tauri::command]
++pub fn mite_server_info(root: String) -> std::collections::HashMap<String,String> {
++    let props = read_properties(&std::path::PathBuf::from(&root));
++    let log = LOG.lock().unwrap();
++    let mut players = 0i64;
++    for l in log.iter() {
++        if l.contains("joined the game") { players += 1; }
++        if l.contains("left the game") { players -= 1; }
++    }
++    let uptime = STARTED.lock().unwrap().map(|t| t.elapsed().as_secs()).unwrap_or(0);
++    let mut m = std::collections::HashMap::new();
++    m.insert("port".into(), props.get("server-port").cloned().unwrap_or_else(||"25568".into()));
++    m.insert("world".into(), props.get("level-name").cloned().unwrap_or_default());
++    m.insert("players".into(), players.max(0).to_string());
++    m.insert("uptime_secs".into(), uptime.to_string());
++    m
++}
++fn backups_dir(root: &std::path::Path) -> std::path::PathBuf { root.join("backups") }
++#[tauri::command]
++pub fn mite_backup_list(root: String) -> Vec<String> {
++    let dir = backups_dir(&std::path::PathBuf::from(root));
++    let mut names: Vec<String> = std::fs::read_dir(dir).map(|rd| rd.flatten()
++        .map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
++    names.sort(); names
++}
++#[tauri::command]
++pub fn mite_backup_create(root: String) -> Result<String,String> {
++    let rootp = std::path::PathBuf::from(&root);
++    let world = read_properties(&rootp).get("level-name").cloned().unwrap_or_else(||"world".into());
++    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
++        .map(|d| d.as_secs()).unwrap_or(0);
++    let dest = backups_dir(&rootp).join(format!("{world}-{stamp}"));
++    copy_dir(&rootp.join(&world), &dest)?;
++    Ok(dest.display().to_string())
++}
++fn copy_dir(src: &std::path::Path, dest: &std::path::Path) -> Result<(),String> {
++    std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
++    for e in std::fs::read_dir(src).map_err(|e| e.to_string())? {
++        let e = e.map_err(|e| e.to_string())?; let to = dest.join(e.file_name());
++        if e.path().is_dir() { copy_dir(&e.path(), &to)?; }
++        else { std::fs::copy(e.path(), &to).map_err(|e| e.to_string())?; }
++    }
++    Ok(())
++}
++#[tauri::command]
++pub fn mite_backup_delete(root: String, name: String) -> Result<(),String> {
++    if name.contains('/') || name.contains('\\') || name.contains("..") { return Err("bad name".into()); }
++    std::fs::remove_dir_all(backups_dir(&std::path::PathBuf::from(root)).join(name))
++        .map_err(|e| e.to_string())
++}
++#[tauri::command]
++pub fn mite_open_dir(path: String) -> Result<(),String> {
++    Command::new("explorer").arg(&path).spawn().map_err(|e| e.to_string())?; Ok(())
 +}
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app/src/updater_impl.rs b/apps/app/src/updater_impl.rs
 --- a/apps/app/src/updater_impl.rs	2026-12-30 21:29:27.214262140 +0800
@@ -390,8 +493,8 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
 +@import "./panelui-theme.scss";
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss b/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss
 --- a/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss	1970-01-01 08:00:00.000000000 +0800
-+++ b/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss	2027-01-01 10:51:52.886110727 +0800
-@@ -0,0 +1,63 @@
++++ b/apps/app-frontend/src/assets/stylesheets/panelui-theme.scss	2027-01-01 13:23:35.794445033 +0800
+@@ -0,0 +1,69 @@
 +/* PanelUI appearance (RVC-Cloud-UI cpp-ui PanelUI theme.h, night glass).
 +   Route A: replicate PanelUI look in the existing Vue frontend.
 +   Function code unchanged; only design tokens / surfaces. */
@@ -405,9 +508,9 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
 +  --surface-5: rgba(58, 65, 78, 0.92);
 +  --color-text-primary: #eef1f6;
 +  --color-text-default: #a2aab5;
-+  --color-text-tertiary: #6f7783;
++  --color-text-tertiary: #b0bac5;
 +  --color-brand: #dfe5ee;
-+  --color-brand-highlight: #eef1f6;
++  --color-brand-highlight: color-mix(in srgb, #eef1f6 15%, transparent);
 +  --color-brand-shadow: rgba(223, 229, 238, 0.35);
 +  --font-standard: "LXGW WenKai", "Microsoft YaHei UI", sans-serif;
 +}
@@ -455,6 +558,12 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
 +  border-radius: 18px;
 +}
 +hr, [class*="divider"] { border-color: rgba(255,255,255,.085) !important; }
++/* Selected choice rows (language, library tabs): dark bg, light text */
++[aria-checked="true"], .bg-brand-highlight {
++  background-color: #14171b !important;
++  color: #eef1f6 !important;
++}
++[aria-checked="true"] * { color: #eef1f6 !important; }
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/components/ui/AccountsCard.vue b/apps/app-frontend/src/components/ui/AccountsCard.vue
 --- a/apps/app-frontend/src/components/ui/AccountsCard.vue	2026-12-30 21:29:26.494880951 +0800
 +++ b/apps/app-frontend/src/components/ui/AccountsCard.vue	2026-12-30 21:02:42.041237778 +0800
@@ -499,8 +608,8 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
                      @click="showYggdrasilAccountModal()"
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/components/ui/AxolotlLogo.vue b/apps/app-frontend/src/components/ui/AxolotlLogo.vue
 --- a/apps/app-frontend/src/components/ui/AxolotlLogo.vue	2026-12-30 21:29:26.496083570 +0800
-+++ b/apps/app-frontend/src/components/ui/AxolotlLogo.vue	2027-01-01 10:51:49.501071690 +0800
-@@ -3,11 +3,11 @@
++++ b/apps/app-frontend/src/components/ui/AxolotlLogo.vue	2027-01-01 13:23:27.449935294 +0800
+@@ -3,16 +3,16 @@
  
  <template>
      <div
@@ -514,6 +623,12 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
      </div>
  </template>
  
+ <script setup lang="ts">
+-import axolotlVisual from '@modrinth/assets/branding/axolotl.png'
++import axolotlVisual from '../../../icons/icon.ico'
+ 
+ defineProps<{
+     iconOnly?: boolean
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/components/ui/SplashScreen.vue b/apps/app-frontend/src/components/ui/SplashScreen.vue
 --- a/apps/app-frontend/src/components/ui/SplashScreen.vue	2026-12-30 21:29:26.507423257 +0800
 +++ b/apps/app-frontend/src/components/ui/SplashScreen.vue	2027-01-01 10:51:49.500268745 +0800
@@ -715,8 +830,8 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
  }
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/pages/Index.vue b/apps/app-frontend/src/pages/Index.vue
 --- a/apps/app-frontend/src/pages/Index.vue	2026-12-30 21:29:27.006878258 +0800
-+++ b/apps/app-frontend/src/pages/Index.vue	2026-12-30 21:02:07.621259984 +0800
-@@ -44,14 +44,12 @@
++++ b/apps/app-frontend/src/pages/Index.vue	2027-01-01 13:23:27.451127576 +0800
+@@ -44,14 +44,11 @@
  import { HOME_LAUNCH_KEY } from '@/components/home/home-launch-context'
  import { type HomeMinimalOptions, resolveHomeMinimalLayout } from '@/components/home/home-minimal'
  import { getActivePlayerAccount } from '@/components/home/home-utils'
@@ -724,55 +839,105 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
  import HomeDashboard from '@/components/home/HomeDashboard.vue'
  import HomeGreetingAccountModal from '@/components/home/HomeGreetingAccountModal.vue'
  import HomeInstancePickerModal from '@/components/home/HomeInstancePickerModal.vue'
- import HomeMinecraftNews from '@/components/home/HomeMinecraftNews.vue'
+-import HomeMinecraftNews from '@/components/home/HomeMinecraftNews.vue'
  import HomeMinimal from '@/components/home/HomeMinimal.vue'
  import HomeMinimalCustomizer from '@/components/home/HomeMinimalCustomizer.vue'
 -import HomePlayInsights from '@/components/home/HomePlayInsights.vue'
  import { useHomeInstanceSelection } from '@/components/home/use-home-instance-selection'
  import { useInstanceList } from '@/composables/instances/use-instance-list'
  import { useNetworkStatus } from '@/composables/useNetworkStatus'
-@@ -551,8 +549,6 @@
+@@ -551,9 +548,6 @@
              class="flex min-w-0 flex-col slide-enter-active"
              :class="{ 'slide-enter-from': !animateSidebarShow }"
          >
 -            <HomePlayInsights />
 -            <HomeDailyChallenge />
-             <HomeMinecraftNews />
+-            <HomeMinecraftNews />
          </div>
      </Teleport>
+ </template>
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/pages/MiteServer.vue b/apps/app-frontend/src/pages/MiteServer.vue
 --- a/apps/app-frontend/src/pages/MiteServer.vue	1970-01-01 08:00:00.000000000 +0800
-+++ b/apps/app-frontend/src/pages/MiteServer.vue	2026-12-30 21:16:44.320250561 +0800
-@@ -0,0 +1,79 @@
++++ b/apps/app-frontend/src/pages/MiteServer.vue	2027-01-01 13:23:52.815444528 +0800
+@@ -0,0 +1,147 @@
 +<template>
 +  <div class="mite-page">
 +    <h1>MITE打破一切专用服</h1>
-+    <p>现行目录：{{ root }}</p>
-+    <p>状态：{{ statusText }}（端口 25568）</p>
-+    <div class="row">
-+      <button @click="start">启动服务端</button>
-+      <button @click="stop">正常停止（stop）</button>
-+      <button @click="refresh">刷新状态</button>
++    <div class="status-row">
++      <div class="stat"><span>引擎状态</span><strong>{{ statusText }}</strong></div>
++      <div class="stat"><span>游戏天数</span><strong>—</strong></div>
++      <div class="stat"><span>昼夜状态</span><strong>—</strong></div>
++      <div class="stat"><span>在线玩家</span><strong>{{ info.players ?? 0 }}</strong></div>
++      <div class="stat"><span>运行时长</span><strong>{{ uptimeText }}</strong></div>
++      <div class="stat"><span>世界</span><strong>{{ info.world || '—' }}</strong></div>
 +    </div>
-+    <h2>视距</h2>
-+    <p>上限允许到 31，不要调到 32。客户端渲染 16 时服务端调更远，画面也不会画出自己渲染距离以外的地形。</p>
-+    <div class="row">
-+      <input v-model.number="viewDistance" type="number" min="3" max="31" />
-+      <button @click="applyViewDistance">运行中调整</button>
++    <div class="tabs">
++      <button :class="{active: tab==='config'}" @click="tab='config'">开服配置</button>
++      <button :class="{active: tab==='map'}" @click="tab='map'">地图与备份</button>
++      <button :class="{active: tab==='console'}" @click="tab='console'">控制台</button>
 +    </div>
-+    <h2>游戏入口（离线账号）</h2>
-+    <div class="row">
-+      <input v-model="username" placeholder="离线用户名" />
-+      <button @click="launch('1.6.4-MITE')">启动官方原版</button>
-+      <button @click="launch('1.6.4-MITE-creative-gate-v2-f3cn')">启动配套客户端</button>
-+    </div>
-+    <p>官方原版只读不覆盖。进服地址 127.0.0.1:25568。</p>
-+    <h2>控制台</h2>
-+    <div class="row">
-+      <input v-model="command" placeholder="输入控制台命令" @keyup.enter="send" />
-+      <button @click="send">发送</button>
-+    </div>
-+    <pre class="log">{{ log.join('\n') }}</pre>
++
++    <section v-if="tab==='config'">
++      <h2>创建世界 / 开服配置</h2>
++      <div class="grid">
++        <label>世界名称 <input v-model="props['level-name']" /></label>
++        <label>种子 <input v-model="props['level-seed']" /></label>
++        <label>游戏模式 <input v-model="props['gamemode']" /></label>
++        <label>难度 <input v-model="props['difficulty']" /></label>
++        <label>生成建筑 <input v-model="props['generate-structures']" /></label>
++        <label>允许作弊 <input v-model="props['allow-cheats']" /></label>
++        <label>服务端口 <input v-model="props['server-port']" type="number" /></label>
++        <label>最大玩家数 <input v-model="props['max-players']" type="number" /></label>
++        <label>白名单 <input v-model="props['white-list']" /></label>
++        <label>视距（3–31） <input v-model.number="viewDistance" type="number" min="3" max="31" /></label>
++      </div>
++      <div class="row">
++        <button @click="saveProps">保存创建参数</button>
++        <button @click="start">启动服务端</button>
++        <button @click="stop">正常停止</button>
++        <button @click="applyViewDistance">运行中调整视距</button>
++      </div>
++      <p>状态：{{ statusText }}（端口 {{ port }}）。进服地址 127.0.0.1:{{ port }}。端口保存后下次启动生效。</p>
++      <h2>游戏入口（离线账号）</h2>
++      <div class="row">
++        <input v-model="username" placeholder="离线用户名" />
++        <button @click="launch('1.6.4-MITE')">启动官方原版</button>
++        <button @click="launch('1.6.4-MITE-creative-gate-v2-f3cn')">启动配套客户端</button>
++      </div>
++    </section>
++
++    <section v-if="tab==='map'">
++      <h2>地图与备份</h2>
++      <p>当前世界：{{ info.world || '—' }}</p>
++      <div class="row">
++        <button @click="refreshAll">刷新</button>
++        <button @click="openDir(root + '\\' + (info.world || ''))">打开世界目录</button>
++        <button @click="backupCreate">立即备份</button>
++        <button @click="openDir(root + '\\backups')">打开备份目录</button>
++      </div>
++      <ul>
++        <li v-for="b in backups" :key="b">{{ b }}
++          <button @click="backupDelete(b)">删除备份</button>
++        </li>
++      </ul>
++      <p>导入/导出世界文件夹、恢复和删除世界：请在打开的世界目录中操作，操作前先正常停止服务端。</p>
++    </section>
++
++    <section v-if="tab==='console'">
++      <h2>服务端控制台</h2>
++      <div class="row">
++        <input v-model="filter" placeholder="日志过滤" />
++        <button @click="log = []">清空显示</button>
++      </div>
++      <pre class="log">{{ filteredLog.join('\n') }}</pre>
++      <div class="row">
++        <button v-for="c in quick" :key="c" @click="command = c">{{ c }}</button>
++      </div>
++      <div class="row">
++        <input v-model="command" class="grow" placeholder="输入服务端命令，例如 op 玩家名 / save-all / stop" @keyup.enter="send" />
++        <button @click="send">发送</button>
++      </div>
++    </section>
 +    <pre v-if="message">{{ message }}</pre>
 +  </div>
 +</template>
@@ -783,46 +948,98 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
 +const root = ref(`${base}\\MITE_Dedicated_Server_Rebuild_v1.0\\dist\\server_creative_gate`)
 +const minecraftDir = `${base}\\Mite：打破一切[0.9.1正式版][3月23日更新]\\.minecraft`
 +const java = `${base}\\MITE_Dedicated_Server_Rebuild_v1.0\\dist\\server\\bin\\jre\\bin\\java.exe`
++const tab = ref<'config'|'map'|'console'>('config')
 +const status = ref('stopped')
-+const statusText = computed(() =>
-+  status.value === 'running' ? '运行中' : status.value === 'starting' ? '启动中' : '已停止')
++const statusText = computed(() => status.value === 'running' ? '运行中' : status.value === 'starting' ? '启动中' : '已停止')
++const props = ref<Record<string,string>>({})
++const info = ref<Record<string,string>>({})
++const port = computed(() => props.value['server-port'] || info.value.port || '25568')
 +const viewDistance = ref(3)
-+const command = ref('')
-+const username = ref('Player')
-+const message = ref('')
-+const log = ref<string[]>([])
++const command = ref(''); const filter = ref(''); const username = ref('Player')
++const message = ref(''); const log = ref<string[]>([]); const backups = ref<string[]>([])
++const quick = ['op 玩家','deop 玩家','save-all','time day','time night','whitelist on','whitelist off']
++const filteredLog = computed(() => filter.value ? log.value.filter(l => l.includes(filter.value)) : log.value)
++const uptimeText = computed(() => {
++  const s = Number(info.value.uptime_secs || 0)
++  return [s/3600, s/60%60, s%60].map(n => String(Math.floor(n)).padStart(2,'0')).join(':')
++})
 +async function run(fn: () => Promise<unknown>) {
 +  try { message.value = String(await fn() ?? 'ok') } catch (e) { message.value = String(e) }
-+  await refresh()
++  await refreshAll()
 +}
 +const start = () => run(() => invoke('mite_server_start', { root: root.value }))
 +const stop = () => run(() => invoke('mite_server_stop'))
 +const send = () => run(() => invoke('mite_server_command', { command: command.value }))
-+const launch = (version: string) =>
-+  run(() => invoke('mite_client_launch', { minecraftDir, version, username: username.value, java }))
++const saveProps = () => run(() => invoke('mite_server_save_properties', { root: root.value, values: props.value }))
++const launch = (version: string) => run(() => invoke('mite_client_launch', { minecraftDir, version, username: username.value, java }))
++const openDir = (path: string) => run(() => invoke('mite_open_dir', { path }))
++const backupCreate = () => run(() => invoke('mite_backup_create', { root: root.value }))
++const backupDelete = (name: string) => run(() => invoke('mite_backup_delete', { root: root.value, name }))
 +function applyViewDistance() {
-+  const v = Math.min(31, Math.max(3, viewDistance.value || 3))
-+  viewDistance.value = v
++  const v = Math.min(31, Math.max(3, viewDistance.value || 3)); viewDistance.value = v
 +  return run(() => invoke('mite_server_command', { command: `viewdistance ${v}` }))
 +}
-+async function refresh() {
++async function refreshAll() {
 +  try {
 +    status.value = await invoke<string>('mite_server_status')
 +    log.value = await invoke<string[]>('mite_server_log')
-+  } catch { /* backend unavailable in browser preview */ }
++    info.value = await invoke<Record<string,string>>('mite_server_info', { root: root.value })
++    backups.value = await invoke<string[]>('mite_backup_list', { root: root.value })
++    if (!Object.keys(props.value).length)
++      props.value = await invoke<Record<string,string>>('mite_server_properties', { root: root.value })
++  } catch { /* backend unavailable */ }
 +}
-+refresh()
-+const timer = setInterval(refresh, 1000)
++refreshAll()
++const timer = setInterval(refreshAll, 1000)
 +onBeforeUnmount(() => clearInterval(timer))
 +</script>
 +<style scoped>
 +.mite-page { padding: 24px; color: var(--color-text-primary); }
++.status-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin: 16px 0; }
++.stat { background: rgba(18,20,25,.54); border: 1px solid rgba(255,255,255,.13); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
++.stat span { color: #a2aab5; font-size: 12px; }
++.tabs { display: flex; gap: 8px; margin: 12px 0; }
++.tabs button.active { background: #14171b; color: #eef1f6; }
++.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
++.grid label { display: flex; flex-direction: column; gap: 6px; }
 +.row { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
++.grow { flex: 1; }
 +button, input { border-radius: 12px; padding: 8px 14px; }
-+.log { max-height: 320px; overflow: auto; white-space: pre-wrap; font-size: 12px;
-+  background: rgba(6,7,10,.44); border: 1px solid rgba(255,255,255,.13);
-+  border-radius: 18px; padding: 12px; }
++.log { height: 420px; overflow: auto; white-space: pre-wrap; font-size: 12px; background: rgba(6,7,10,.44); border: 1px solid rgba(255,255,255,.13); border-radius: 18px; padding: 12px; }
 +</style>
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/pages/Skins.vue b/apps/app-frontend/src/pages/Skins.vue
+--- a/apps/app-frontend/src/pages/Skins.vue	2026-12-30 21:29:27.014811782 +0800
++++ b/apps/app-frontend/src/pages/Skins.vue	2027-01-01 13:23:27.454143737 +0800
+@@ -190,7 +190,7 @@
+     },
+     axolotlAlt: {
+         id: 'app.skins.sign-in.axolotl-alt',
+-        defaultMessage: 'Axolotl Launcher',
++        defaultMessage: 'MITE Break Launcher',
+     },
+     signInTitle: {
+         id: 'app.skins.sign-in.title',
+@@ -199,7 +199,7 @@
+     signInDescription: {
+         id: 'app.skins.sign-in.description',
+         defaultMessage:
+-            'Please sign into your Minecraft account to use the skin management features of Axolotl Launcher.',
++            'Please sign into your Minecraft account to use the skin management features of MITE Break Launcher.',
+     },
+     signInButton: {
+         id: 'app.skins.sign-in.button',
+@@ -1371,11 +1371,6 @@
+         <div
+             class="relative mx-auto flex w-full max-w-xl flex-col gap-5 rounded-lg bg-surface-3 p-7 shadow-lg"
+         >
+-            <img
+-                src="@/assets/axolotl.png"
+-                :alt="formatMessage(messages.axolotlAlt)"
+-                class="absolute -top-32 right-8 h-36 w-36 object-contain md:right-20"
+-            />
+             <div
+                 class="absolute top-0 left-0 w-full h-[1px] opacity-40 bg-gradient-to-r from-transparent via-green-500 to-transparent"
+                 style="
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/routes/home.ts b/apps/app-frontend/src/routes/home.ts
 --- a/apps/app-frontend/src/routes/home.ts	2026-12-30 21:29:27.045640624 +0800
 +++ b/apps/app-frontend/src/routes/home.ts	2026-12-30 21:03:01.485531202 +0800
