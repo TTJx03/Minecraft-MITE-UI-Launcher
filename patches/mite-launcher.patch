@@ -608,7 +608,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
                      @click="showYggdrasilAccountModal()"
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/components/ui/AxolotlLogo.vue b/apps/app-frontend/src/components/ui/AxolotlLogo.vue
 --- a/apps/app-frontend/src/components/ui/AxolotlLogo.vue	2026-12-30 21:29:26.496083570 +0800
-+++ b/apps/app-frontend/src/components/ui/AxolotlLogo.vue	2027-01-01 13:23:27.449935294 +0800
++++ b/apps/app-frontend/src/components/ui/AxolotlLogo.vue	2027-01-01 13:59:48.596513131 +0800
 @@ -3,16 +3,16 @@
  
  <template>
@@ -625,7 +625,7 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
  
  <script setup lang="ts">
 -import axolotlVisual from '@modrinth/assets/branding/axolotl.png'
-+import axolotlVisual from '../../../icons/icon.ico'
++import axolotlVisual from '../../../../app/icons/icon.ico'
  
  defineProps<{
      iconOnly?: boolean
@@ -1040,6 +1040,17 @@ diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '
              <div
                  class="absolute top-0 left-0 w-full h-[1px] opacity-40 bg-gradient-to-r from-transparent via-green-500 to-transparent"
                  style="
+diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/pages/library/Index.vue b/apps/app-frontend/src/pages/library/Index.vue
+--- a/apps/app-frontend/src/pages/library/Index.vue	2026-12-30 21:29:27.028262137 +0800
++++ b/apps/app-frontend/src/pages/library/Index.vue	2027-01-01 13:59:48.597611849 +0800
+@@ -60,7 +60,6 @@
+             class="no-instance flex flex-col items-center justify-center h-full gap-3"
+         >
+             <div class="icon">
+-                <NewInstanceImage />
+             </div>
+             <h3>{{ formatMessage(messages.noInstances) }}</h3>
+             <Button type="colored" color="brand" @click="router.push('/create')"
 diff -ruN '--exclude=.git' '--exclude=panelui.ttf' '--exclude=mite-splash.jpg' '--exclude=icon.ico' a/apps/app-frontend/src/routes/home.ts b/apps/app-frontend/src/routes/home.ts
 --- a/apps/app-frontend/src/routes/home.ts	2026-12-30 21:29:27.045640624 +0800
 +++ b/apps/app-frontend/src/routes/home.ts	2026-12-30 21:03:01.485531202 +0800
